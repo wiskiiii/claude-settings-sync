@@ -34,14 +34,14 @@ bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-syn
 model effortLevel modelSettings enabledPlugins extraKnownMarketplaces hooks
 ```
 
-运行时用参数在默认黑名单上增减（`--exclude` 加入，`--include` 移出），两个参数都可以重复使用，一次也可以写多个（空格或逗号分隔）：
+运行时用参数在默认黑名单上增减（`--ignore` 加入，`--unignore` 移出），两个参数都可以重复使用，一次也可以写多个（空格或逗号分隔）：
 
 ```bash
-... upload --url ... --user ... --pass ... --exclude 'theme,env.ANTHROPIC_*' --include hooks
+... upload --url ... --user ... --pass ... --ignore 'theme,env.ANTHROPIC_*' --unignore hooks
 ```
 
-- `--exclude`：不同步该字段（加入黑名单）
-- `--include`：同步该字段（移出默认黑名单），按写法精确匹配（`--include env.ANTHROPIC_*` 才能去掉 `env.ANTHROPIC_*`）；同一字段同时出现在两边时以 `--include` 为准
+- `--ignore`：忽略该字段：不上传，下载时保留本机的值（加入黑名单）。适合本机专用、远端没有的字段
+- `--unignore`：同步该字段（移出默认黑名单），按写法精确匹配（`--unignore env.ANTHROPIC_*` 才能去掉 `env.ANTHROPIC_*`）；同一字段同时出现在两边时以 `--unignore` 为准
 - 用了增减参数时会打印本次实际使用的黑名单
 - 上传和下载要用同样的增减参数，否则两边过滤的字段不一致
 

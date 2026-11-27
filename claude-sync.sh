@@ -13,14 +13,14 @@ REMOTE_NAME="claude-settings.json"
 usage() {
   cat <<'USAGE'
 用法: claude-sync.sh <upload|download> --url <WebDAV 目录> --user <用户名> --pass <密码>
-                      [--exclude <字段>] [--include <字段>]
+                      [--ignore <字段>] [--unignore <字段>]
 
   upload    过滤黑名单字段后，上传本机 settings.json
   download  下载远端配置写入本机，本机的黑名单字段保持不变
 
-  --exclude 不同步该字段（加入黑名单）
-  --include 同步该字段（移出默认黑名单）
-            两者都可重复使用，一次也可写多个（空格或逗号分隔）
+  --ignore    忽略该字段：不上传，下载时保留本机的值（加入黑名单）
+  --unignore  同步该字段（移出默认黑名单）
+              两者都可重复使用，一次也可写多个（空格或逗号分隔）
 USAGE
   exit 2
 }
@@ -33,8 +33,8 @@ while [ $# -gt 0 ]; do
     --url) URL="$2" ;;
     --user) USER_NAME="$2" ;;
     --pass) PASS="$2" ;;
-    --exclude) EXC="$EXC $2" ;;
-    --include) INC="$INC $2" ;;
+    --ignore) EXC="$EXC $2" ;;
+    --unignore) INC="$INC $2" ;;
     *) usage ;;
   esac
   shift 2
@@ -43,7 +43,7 @@ done
 
 for c in curl jq diff; do command -v "$c" >/dev/null || { echo "缺少 $c"; exit 1; }; done
 
-# 按 --exclude / --include 调整黑名单
+# 按 --ignore / --unignore 调整黑名单
 if [ -n "$EXC$INC" ]; then
   bl() { jq -rn --arg bl "$BLACKLIST" --arg exc "$EXC" --arg inc "$INC" \
     'def words($s): [$s | splits("[\\s,]+") | select(length > 0)]; '"$1"; }
