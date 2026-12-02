@@ -112,7 +112,7 @@ if [ "$MODE" = upload ]; then
   jq -e 'type == "object"' "$LOCAL" >/dev/null || { echo "$LOCAL 不是有效的 JSON 对象"; exit 1; }
   jqf drop "$LOCAL" >"$W/up.json"
   skipped=$(jqf names "$LOCAL" | tr '\n' ' ')
-  [ -z "$skipped" ] || echo "不上传的字段：$skipped"
+  [ -z "$skipped" ] || echo "ignored: $skipped"
   fetch "$W/remote.json"
   confirm "$W/remote.json" "$W/up.json" 上传 " WebDAV 上的配置"
   dav -o /dev/null -X MKCOL "$DIR_URL" || true
@@ -126,7 +126,7 @@ else
   jq -n --arg bl "$BLACKLIST" --slurpfile r "$W/remote.json" --slurpfile l "$W/local.json" \
     "$LIB (\$r[0] | drop) * (\$l[0] | pick)" >"$W/new.json"
   kept=$(jqf names "$W/local.json" | tr '\n' ' ')
-  [ -z "$kept" ] || echo "保留本机的字段：$kept"
+  [ -z "$kept" ] || echo "ignored: $kept"
   confirm "$W/local.json" "$W/new.json" 下载 "本机 settings.json"
   mkdir -p "$(dirname "$LOCAL")"
   if [ -f "$LOCAL" ]; then cp "$LOCAL" "$LOCAL.bak"; echo "已备份到 $LOCAL.bak"; fi
