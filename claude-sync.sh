@@ -103,7 +103,6 @@ confirm() {
   diff -u <(jq -S . "$1") <(jq -S . "$2") | tail -n +3 | if [ -t 1 ]; then
     sed -e $'s/^-.*/\033[31m&\033[0m/' -e $'s/^+.*/\033[32m&\033[0m/' -e $'s/^@@.*/\033[36m&\033[0m/'
   else cat; fi || true
-  banner "$TITLE"
   local ok
   read -rp "确认$3，覆盖$6？[y/N] " ok </dev/tty
   [ "$ok" = y ] || [ "$ok" = Y ] || { echo "已取消"; exit 0; }
