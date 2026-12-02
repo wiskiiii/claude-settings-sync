@@ -52,9 +52,8 @@ banner "$TITLE"
 if [ -n "$EXC$INC" ]; then
   bl() { jq -rn --arg bl "$BLACKLIST" --arg exc "$EXC" --arg inc "$INC" \
     'def words($s): [$s | splits("[\\s,]+") | select(length > 0)]; '"$1"; }
-  while IFS= read -r f; do echo "黑名单里没有 ${f}，忽略"; done < <(bl '(words($inc) - words($bl) - words($exc))[]')
+  while IFS= read -r f; do echo "--unignore ${f}：不在黑名单中，已跳过"; done < <(bl '(words($inc) - words($bl) - words($exc))[]')
   BLACKLIST=$(bl '(words($bl) + (words($exc) - words($bl))) - words($inc) | join(" ")')
-  echo "本次黑名单：$BLACKLIST"
 fi
 
 LIB='
@@ -95,16 +94,16 @@ fetch() {
   jq -e 'type == "object"' "$1" >/dev/null || { echo "远端文件不是有效的 JSON 对象"; exit 1; }
 }
 
-# 显示 $1 → $2 的差异并确认；$3 动作，$4/$5 两侧说明，$6 覆盖的对象
+# 显示 $1 → $2 的差异并确认；$3 动作，$4 覆盖的对象
 # 从终端读取，兼容 curl | bash
 confirm() {
   if diff -q <(jq -S . "$1") <(jq -S . "$2") >/dev/null; then echo "没有变化，无需$3"; exit 0; fi
-  echo "---- $3差异：- $4 / + $5 ----"
+  echo "---- diff ----"
   diff -u <(jq -S . "$1") <(jq -S . "$2") | tail -n +3 | if [ -t 1 ]; then
     sed -e $'s/^-.*/\033[31m&\033[0m/' -e $'s/^+.*/\033[32m&\033[0m/' -e $'s/^@@.*/\033[36m&\033[0m/'
   else cat; fi || true
   local ok
-  read -rp "确认$3，覆盖$6？[y/N] " ok </dev/tty
+  read -rp "确认$3，覆盖$4？[y/N] " ok </dev/tty
   [ "$ok" = y ] || [ "$ok" = Y ] || { echo "已取消"; exit 0; }
 }
 
@@ -112,9 +111,10 @@ if [ "$MODE" = upload ]; then
   [ -f "$LOCAL" ] || { echo "找不到 $LOCAL"; exit 1; }
   jq -e 'type == "object"' "$LOCAL" >/dev/null || { echo "$LOCAL 不是有效的 JSON 对象"; exit 1; }
   jqf drop "$LOCAL" >"$W/up.json"
-  echo "已排除字段：$(jqf names "$LOCAL" | tr '\n' ' ')"
+  skipped=$(jqf names "$LOCAL" | tr '\n' ' ')
+  [ -z "$skipped" ] || echo "不上传的字段：$skipped"
   fetch "$W/remote.json"
-  confirm "$W/remote.json" "$W/up.json" 上传 "WebDAV 现有内容" "上传后的内容" " WebDAV 上的配置"
+  confirm "$W/remote.json" "$W/up.json" 上传 " WebDAV 上的配置"
   dav -o /dev/null -X MKCOL "$DIR_URL" || true
   code=$(dav -o /dev/null -w '%{http_code}' -T "$W/up.json" "$FILE_URL")
   [ "${code:0:1}" = 2 ] || { echo "上传失败：HTTP $code"; exit 1; }
@@ -125,7 +125,9 @@ else
   # 远端字段为准，本机黑名单字段保留
   jq -n --arg bl "$BLACKLIST" --slurpfile r "$W/remote.json" --slurpfile l "$W/local.json" \
     "$LIB (\$r[0] | drop) * (\$l[0] | pick)" >"$W/new.json"
-  confirm "$W/local.json" "$W/new.json" 下载 "本机现有内容" "下载后的内容" "本机 settings.json"
+  kept=$(jqf names "$W/local.json" | tr '\n' ' ')
+  [ -z "$kept" ] || echo "保留本机的字段：$kept"
+  confirm "$W/local.json" "$W/new.json" 下载 "本机 settings.json"
   mkdir -p "$(dirname "$LOCAL")"
   if [ -f "$LOCAL" ]; then cp "$LOCAL" "$LOCAL.bak"; echo "已备份到 $LOCAL.bak"; fi
   cp "$W/new.json" "$LOCAL"

@@ -7,7 +7,7 @@
 上传本机配置：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-sync/main/claude-sync.sh) upload \
+bash <(curl -fsSL -H 'Accept: application/vnd.github.raw' https://api.github.com/repos/wiskiiii/claude-settings-sync/contents/claude-sync.sh) upload \
   --url <WebDAV 目录> \
   --user <用户名> \
   --pass <密码>
@@ -16,7 +16,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-syn
 下载到本机：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-sync/main/claude-sync.sh) download \
+bash <(curl -fsSL -H 'Accept: application/vnd.github.raw' https://api.github.com/repos/wiskiiii/claude-settings-sync/contents/claude-sync.sh) download \
   --url <WebDAV 目录> \
   --user <用户名> \
   --pass <密码>
@@ -28,10 +28,16 @@ bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-syn
 
 依赖：`bash`、`curl`、`jq`、`diff`。macOS 15 及以上自带 jq；Linux 可能需要先安装 jq。
 
+脚本通过 GitHub API 获取，push 后立即生效；未登录时每个 IP 每小时限 60 次。也可以用 raw 地址（不限次数，但 push 后有几分钟缓存），把命令第一行换成：
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-sync/main/claude-sync.sh) upload \
+```
+
 ## 行为
 
-- **上传**：去掉黑名单字段，列出被排除的字段名，显示与远端的差异，确认后上传。
-- **下载**：以远端内容为准写入本机，本机的黑名单字段保持原值；本机有而远端没有的其他字段会被删除。显示差异，确认后写入，原文件备份为 `settings.json.bak`（只保留前一版）。
+- **上传**：去掉黑名单字段，列出不上传的字段，显示与远端的 diff，确认后上传。
+- **下载**：以远端内容为准写入本机，本机的黑名单字段保持原值（会列出这些字段）；本机有而远端没有的其他字段会被删除。显示 diff，确认后写入，原文件备份为 `settings.json.bak`（只保留前一版）。
 - 运行开始时醒目显示方向（“上传：本机 → WebDAV”或“下载：WebDAV → 本机”），确认提示也写明是上传还是下载。
 - 内容没有变化时直接退出。
 
@@ -51,7 +57,6 @@ model effortLevel modelSettings enabledPlugins extraKnownMarketplaces hooks
 
 - `--ignore`：忽略该字段：不上传，下载时保留本机的值（加入黑名单）。适合本机专用、远端没有的字段
 - `--unignore`：同步该字段（移出默认黑名单），按写法精确匹配（`--unignore env.ANTHROPIC_*` 才能去掉 `env.ANTHROPIC_*`）；同一字段同时出现在两边时以 `--unignore` 为准
-- 用了增减参数时会打印本次实际使用的黑名单
 - 上传和下载要用同样的增减参数，否则两边过滤的字段不一致
 
 字段写法：
