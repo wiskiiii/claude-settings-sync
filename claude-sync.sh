@@ -43,6 +43,11 @@ done
 
 for c in curl jq diff; do command -v "$c" >/dev/null || { echo "缺少 $c"; exit 1; }; done
 
+# 醒目标题，标明方向
+banner() { if [ -t 1 ]; then printf '\033[1;7;33m %s \033[0m\n' "$1"; else echo "==== $1 ===="; fi; }
+if [ "$MODE" = upload ]; then TITLE="上传：本机 → WebDAV"; else TITLE="下载：WebDAV → 本机"; fi
+banner "$TITLE"
+
 # 按 --ignore / --unignore 调整黑名单
 if [ -n "$EXC$INC" ]; then
   bl() { jq -rn --arg bl "$BLACKLIST" --arg exc "$EXC" --arg inc "$INC" \
@@ -90,15 +95,17 @@ fetch() {
   jq -e 'type == "object"' "$1" >/dev/null || { echo "远端文件不是有效的 JSON 对象"; exit 1; }
 }
 
-# 显示 $1 → $2 的差异并确认；从终端读取，兼容 curl | bash
+# 显示 $1 → $2 的差异并确认；$3 动作，$4/$5 两侧说明，$6 覆盖的对象
+# 从终端读取，兼容 curl | bash
 confirm() {
-  if diff -q <(jq -S . "$1") <(jq -S . "$2") >/dev/null; then echo "没有变化"; exit 0; fi
-  echo "---- $3的变更 ----"
+  if diff -q <(jq -S . "$1") <(jq -S . "$2") >/dev/null; then echo "没有变化，无需$3"; exit 0; fi
+  echo "---- $3差异：- $4 / + $5 ----"
   diff -u <(jq -S . "$1") <(jq -S . "$2") | tail -n +3 | if [ -t 1 ]; then
     sed -e $'s/^-.*/\033[31m&\033[0m/' -e $'s/^+.*/\033[32m&\033[0m/' -e $'s/^@@.*/\033[36m&\033[0m/'
   else cat; fi || true
+  banner "$TITLE"
   local ok
-  read -rp "确认写入$3？[y/N] " ok </dev/tty
+  read -rp "确认$3，覆盖$6？[y/N] " ok </dev/tty
   [ "$ok" = y ] || [ "$ok" = Y ] || { echo "已取消"; exit 0; }
 }
 
@@ -108,7 +115,7 @@ if [ "$MODE" = upload ]; then
   jqf drop "$LOCAL" >"$W/up.json"
   echo "已排除字段：$(jqf names "$LOCAL" | tr '\n' ' ')"
   fetch "$W/remote.json"
-  confirm "$W/remote.json" "$W/up.json" 远端
+  confirm "$W/remote.json" "$W/up.json" 上传 "WebDAV 现有内容" "上传后的内容" " WebDAV 上的配置"
   dav -o /dev/null -X MKCOL "$DIR_URL" || true
   code=$(dav -o /dev/null -w '%{http_code}' -T "$W/up.json" "$FILE_URL")
   [ "${code:0:1}" = 2 ] || { echo "上传失败：HTTP $code"; exit 1; }
@@ -119,7 +126,7 @@ else
   # 远端字段为准，本机黑名单字段保留
   jq -n --arg bl "$BLACKLIST" --slurpfile r "$W/remote.json" --slurpfile l "$W/local.json" \
     "$LIB (\$r[0] | drop) * (\$l[0] | pick)" >"$W/new.json"
-  confirm "$W/local.json" "$W/new.json" 本机
+  confirm "$W/local.json" "$W/new.json" 下载 "本机现有内容" "下载后的内容" "本机 settings.json"
   mkdir -p "$(dirname "$LOCAL")"
   if [ -f "$LOCAL" ]; then cp "$LOCAL" "$LOCAL.bak"; echo "已备份到 $LOCAL.bak"; fi
   cp "$W/new.json" "$LOCAL"
