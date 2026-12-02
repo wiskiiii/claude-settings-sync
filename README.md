@@ -7,14 +7,22 @@
 上传本机配置：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-sync/main/claude-sync.sh) upload --url <WebDAV 目录> --user <用户名> --pass <密码>
+bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-sync/main/claude-sync.sh) upload \
+  --url <WebDAV 目录> \
+  --user <用户名> \
+  --pass <密码>
 ```
 
 下载到本机：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-sync/main/claude-sync.sh) download --url <WebDAV 目录> --user <用户名> --pass <密码>
+bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-sync/main/claude-sync.sh) download \
+  --url <WebDAV 目录> \
+  --user <用户名> \
+  --pass <密码>
 ```
+
+命令可整段粘贴到终端，回车一次执行；行尾的 `\` 后面不能有空格。
 
 `--url` 是 WebDAV 上的一个目录，例如 `https://dav.example.com/dav/backup`。配置保存为该目录下的 `claude-settings.json`，目录不存在时会尝试创建。
 
