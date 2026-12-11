@@ -164,9 +164,10 @@ load_state() {
   [ -n "$SEEN" ] || SEEN='[]'
 }
 
-# 记录同步后两边都存在的同步项：之后其中一边没了，才当作被删除
+# record_seen upload|download：记录同步后两边都存在的同步项（之后其中一边没了，才当作被删除），以及同步时间
 record_seen() {
-  conf_write '.seen[$p] = $k' --arg p "$PART" \
+  conf_write '.seen[$p] = $k | .lastSync[$p][$d] = $t' --arg p "$PART" --arg d "$1" \
+    --arg t "$(date '+%Y-%m-%d %H:%M:%S %z')" \
     --argjson k "$(jqp '[$st | to_entries[] | select(.value == "on" and $l[.key] != null and $r[.key] != null) | .key]')"
 }
 
@@ -352,11 +353,11 @@ sync_up() {
 
   jqp 'reduce ($l[] | select($st[.k] == "on")) as $i ($R[0] | strip; setpath($i.p; $i.v))
     | reduce ($dels[] | $r[.].p) as $p (.; delpaths([$p]))' >"$W/out.json"
-  show_diff "$W/R.json" "$W/out.json" || { record_seen; return 0; }
+  show_diff "$W/R.json" "$W/out.json" || { record_seen upload; return 0; }
   ask "确认上传，覆盖 WebDAV 上的 ${RNAME}？[y/N]" || { say "已取消"; return 0; }
   put "$RNAME" "$W/out.json" "$W/R.json"
   say "$(c 32 "已上传到 $DIR_URL$RNAME")"
-  cp "$W/out.json" "$W/R.json"; record_seen
+  cp "$W/out.json" "$W/R.json"; record_seen upload
 }
 
 sync_down() {
@@ -379,7 +380,7 @@ sync_down() {
     | reduce ($dels[] | $l[.].p) as $p (.; delpaths([$p]))' >"$W/out.json"
   risky=$(jqp '[$r[] | select($st[.k] == "on" and .v != $l[.k].v)
     | select($part == "mcp" or (.p[0] as $t | any($risky[]; . == $t))) | .k] | join(" ")')
-  show_diff "$W/L.json" "$W/out.json" || { record_seen; return 0; }
+  show_diff "$W/L.json" "$W/out.json" || { record_seen download; return 0; }
 
   if [ -n "$risky" ]; then
     say "$(c '1;31' "⚠ 以下条目会执行命令或加载代码，请逐项核对上面的 diff：$risky")"
@@ -389,7 +390,7 @@ sync_down() {
     ask "确认下载，覆盖本机 ${LABEL}？[y/N]" || { say "已取消"; return 0; }
   fi
   write_local
-  cp "$W/out.json" "$W/L.json"; record_seen
+  cp "$W/out.json" "$W/L.json"; record_seen download
 }
 
 write_local() {

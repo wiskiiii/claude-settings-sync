@@ -63,13 +63,15 @@ bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-syn
   "webdav":   { "url": "https://…/dav", "user": "…", "pass": "…" },
   "settings": { "theme": "on", "model": "off", "env.FOO": "on" },
   "mcp":      { "github": "on", "private-tool": "off" },
-  "seen":     { "settings": ["theme", "env.FOO"], "mcp": ["github"] }
+  "seen":     { "settings": ["theme", "env.FOO"], "mcp": ["github"] },
+  "lastSync": { "settings": { "upload": "2026-12-11 18:00:00 +0800", "download": "…" }, "mcp": { … } }
 }
 ```
 
 - 密码明文保存，靠文件权限保护，root 可读。
 - 凭据经 stdin 传给 curl、经环境变量传给 jq，不出现在命令行、shell 历史和进程参数里。
 - `seen` 由脚本维护，用来判断删除。
+- `lastSync` 记录 settings、MCP 各自上次上传、下载完成的时间（内容没变化也算）。
 - 可选 `"expand": ["env", …]` 指定哪些对象按子键划分，默认 `["env"]`。
 
 ## 云端文件
