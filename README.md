@@ -8,15 +8,7 @@
 bash <(curl -fsSL -H 'Accept: application/vnd.github.raw' https://api.github.com/repos/wiskiiii/claude-settings-sync/contents/cc-sync.sh)
 ```
 
-运行后从菜单选择：
-
-```
-  1  上传（本机 → WebDAV）
-  2  下载（WebDAV → 本机）
-  3  选择同步项
-  4  WebDAV 设置
-  q  退出
-```
+运行后用方向键从菜单选择：上传（本机 → WebDAV）、下载（WebDAV → 本机）、选择同步项、WebDAV 设置、退出。
 
 首次运行会先要求填写 WebDAV 目录 URL、用户名、密码（不回显），测试连接后保存到 `~/.claude/cc-sync.json`（权限 600）。之后运行不需要任何参数。
 
@@ -35,7 +27,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-syn
 - 条目划分：settings 按顶层键；`env` 按子键（如 `env.FOO`）；MCP 按名字。
 - 勾选（同步）的条目：上传时用本机的值覆盖云端同名条目，下载时用云端的值覆盖本机。
 - 未勾选的条目：上传时不碰云端，下载时保留本机。云端有其他机器上传的条目不会因此被删掉。
-- 新条目（本机或云端第一次出现）在上传/下载时弹出选单，选择保存在本机，之后不再询问。菜单 3 可随时修改全部选择。
+- 新条目（本机或云端第一次出现）在上传/下载时弹出选单，选择保存在本机，之后不再询问。菜单「选择同步项」可随时修改全部选择。
 - 新条目默认值：settings 中 `model effortLevel modelSettings enabledPlugins extraKnownMarketplaces hooks` 默认不勾，其余默认勾；MCP 云端已有的默认勾，仅本机有的默认不勾。
 - 删除：一个同步项上次同步后两边都有，之后一边删除了，上传/下载时会询问是否在另一边也删除（默认不删）。
 
@@ -50,6 +42,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-syn
 清单写在脚本顶部的 `PROVIDER_TOP`、`PROVIDER_ENV_PREFIX`、`PROVIDER_ENV`。`model` 等模型选择不在此列（`model` 默认不勾）；MCP 配置里的 token 按 MCP 条目的选择同步。
 
 ## 选单
+
+状态列：`same` 两边一致、`diff` 两边不同、`local` 仅本机、`remote` 仅云端。
 
 `↑↓`/`jk` 移动，空格切换，`a` 本组全选/全不选，回车保存，`q` 取消。不在终端里时改为输入编号。
 

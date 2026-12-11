@@ -30,7 +30,7 @@ if [ -t 1 ]; then TTY=1; else TTY=0; fi
 IN_TUI=0
 tui_leave() { if [ "$IN_TUI" = 1 ]; then printf '\033[?7h\033[?25h\033[?1049l'; IN_TUI=0; fi; }
 W=$(mktemp -d)
-trap 'tui_leave; rm -rf "$W"' EXIT
+trap 'tui_leave; if [ "$TTY" = 1 ]; then printf "\033[?25h"; fi; rm -rf "$W"' EXIT
 trap 'exit 130' INT TERM
 
 # ─── 输出与交互 ───────────────────────────────────────────────
@@ -199,10 +199,10 @@ ck_rows() {
   local k on st pv lab
   while IFS=$'\t' read -r k on st pv; do
     case $st in
-      same) lab="一致  " ;;
-      diff) lab=$(c 33 "不同  ") ;;
-      local) lab=$(c 36 "仅本机") ;;
-      *) lab=$(c 35 "仅云端") ;;
+      same) lab="same  " ;;
+      diff) lab=$(c 33 "diff  ") ;;
+      local) lab=$(c 36 "local ") ;;
+      *) lab=$(c 35 "remote") ;;
     esac
     CK_KEY+=("$k"); CK_ON+=("$on"); CK_HDR+=(0); CK_SEC+=("$1"); CK_ST+=("$lab"); CK_PV+=("$pv")
   done
@@ -465,31 +465,64 @@ setup() {
 
 # ─── 主菜单 ───────────────────────────────────────────────────
 
+# pick <选项...>：方向键选择，回车确认，q 退出；结果为选中项序号（从 0 起，q 为 -1），存入 PICK
+pick() {
+  local n=$# cur=${PICK:-0} i key rest opts=("$@") first=1
+  [ "$cur" -ge 0 ] && [ "$cur" -lt "$n" ] || cur=0
+  if [ "$TTY" != 1 ]; then
+    for ((i = 0; i < n; i++)); do printf '  %d) %s\n' $((i + 1)) "${opts[$i]}"; done
+    read -rp "输入序号，q 退出：" key </dev/tty || key=q
+    case $key in
+      [1-9]) [ "$key" -le "$n" ] && PICK=$((key - 1)) || PICK=-1 ;;
+      *) PICK=-1 ;;
+    esac
+    return 0
+  fi
+  printf '\033[?25l'
+  while :; do
+    [ "$first" = 1 ] || printf '\033[%dA' "$((n + 1))"
+    first=0
+    for ((i = 0; i < n; i++)); do
+      if [ "$i" = "$cur" ]; then printf '\r\033[K  %s %s\n' "$(c '1;33' '>')" "$(c 1 "${opts[$i]}")"
+      else printf '\r\033[K    %s\n' "${opts[$i]}"; fi
+    done
+    printf '\r\033[K%s\n' "$(c 2 '↑↓ 移动  回车 确认  q 退出')"
+    IFS= read -rsn1 key </dev/tty || key=q
+    case $key in
+      $'\033')
+        IFS= read -rsn2 rest </dev/tty || rest=''
+        case $rest in
+          '[A' | OA) cur=$(((cur + n - 1) % n)) ;;
+          '[B' | OB) cur=$(((cur + 1) % n)) ;;
+        esac ;;
+      k) cur=$(((cur + n - 1) % n)) ;;
+      j) cur=$(((cur + 1) % n)) ;;
+      '') PICK=$cur; break ;;
+      q | Q) PICK=-1; break ;;
+    esac
+  done
+  printf '\033[?25h'
+}
+
 main() {
-  local k
   banner "cc-sync"
   load_creds
   if [ -z "$URL" ] || [ -z "$PASS" ]; then say "首次使用，先配置 WebDAV"; setup; fi
+  PICK=0
   while :; do
     load_creds
     echo
     if [ -n "$URL" ]; then say "WebDAV：$USER_NAME @ $URL"; else say "WebDAV：$(c 31 未配置)"; fi
-    say "  1  上传（本机 → WebDAV）"
-    say "  2  下载（WebDAV → 本机）"
-    say "  3  选择同步项"
-    say "  4  WebDAV 设置"
-    say "  q  退出"
-    IFS= read -rsn1 -p "请选择：" k </dev/tty || k=q
-    echo "$k"
-    case $k in
-      1 | 2 | 3) [ -n "$URL" ] || { say "请先配置 WebDAV（4）"; continue; } ;;
+    pick "上传（本机 → WebDAV）" "下载（WebDAV → 本机）" "选择同步项" "WebDAV 设置" "退出"
+    case $PICK in
+      0 | 1 | 2) [ -n "$URL" ] || { say "请先配置 WebDAV"; PICK=3; continue; } ;;
     esac
-    case $k in
-      1) banner "上传：本机 → WebDAV"; sync_up settings; sync_up mcp; return 0 ;;
-      2) banner "下载：WebDAV → 本机"; sync_down settings; sync_down mcp; return 0 ;;
-      3) select_items ;;
-      4) setup ;;
-      q | Q) return 0 ;;
+    case $PICK in
+      0) banner "上传：本机 → WebDAV"; sync_up settings; sync_up mcp; return 0 ;;
+      1) banner "下载：WebDAV → 本机"; sync_down settings; sync_down mcp; return 0 ;;
+      2) select_items ;;
+      3) setup ;;
+      *) return 0 ;;
     esac
   done
 }
