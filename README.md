@@ -36,18 +36,18 @@ bash <(curl -fsSL https://raw.githubusercontent.com/wiskiiii/claude-settings-syn
 - 勾选（同步）的条目：上传时用本机的值覆盖云端同名条目，下载时用云端的值覆盖本机。
 - 未勾选的条目：上传时不碰云端，下载时保留本机。云端有其他机器上传的条目不会因此被删掉。
 - 新条目（本机或云端第一次出现）在上传/下载时弹出选单，选择保存在本机，之后不再询问。菜单 3 可随时修改全部选择。
-- 新条目默认值：settings 中 `effortLevel modelSettings enabledPlugins extraKnownMarketplaces hooks` 默认不勾，其余默认勾；MCP 云端已有的默认勾，仅本机有的默认不勾。
+- 新条目默认值：settings 中 `model effortLevel modelSettings enabledPlugins extraKnownMarketplaces hooks` 默认不勾，其余默认勾；MCP 云端已有的默认勾，仅本机有的默认不勾。
 - 删除：一个同步项上次同步后两边都有，之后一边删除了，上传/下载时会询问是否在另一边也删除（默认不删）。
 
 ## 供应商与凭据（固定不同步）
 
-供应商配置和凭据不进选单、不上传，下载时保留本机的值；云端已有的这类字段会在上传时清除。清单取自 CC Switch 切换供应商时写入 `settings.json` 的字段（`src-tauri/src/live/floor.rs`）：
+连接哪家供应商（端点、协议、区域）以及凭据不进选单、不上传，下载时保留本机的值；云端已有的这类字段会在上传时清除。参考 CC Switch 的供应商字段（`src-tauri/src/live/floor.rs`），只取其中与供应商连接和凭据有关的部分：
 
-- 顶层：`apiKeyHelper apiBaseUrl primaryModel smallFastModel apiKey model fallbackModel modelOverrides modelPicker advisorModel awsAuthRefresh awsCredentialExport gcpAuthRefresh`
+- 顶层：`apiKeyHelper apiBaseUrl apiKey awsAuthRefresh awsCredentialExport gcpAuthRefresh`
 - `env` 前缀：`ANTHROPIC_*`、`AWS_*`、`VERTEX_REGION_*`，以及 `CLAUDE_CODE_SKIP_*_AUTH`
-- `env` 其他：`CLAUDE_CODE_USE_*`（Bedrock、Vertex 等协议选择）、`CLAUDE_CODE_SUBAGENT_MODEL(_FORCE)`、`CLOUD_ML_REGION`、`GOOGLE_APPLICATION_CREDENTIALS`、`CLAUDE_CODE_OAUTH_*`、`CLAUDE_CODE_API_KEY_HELPER_TTL_MS`，以及 CC Switch 按供应商设置的 `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`、`CLAUDE_CODE_DISABLE_ARTIFACT`、`ENABLE_TOOL_SEARCH`、`CLAUDE_CODE_DISABLE_THINKING`、`DISABLE_INTERLEAVED_THINKING`、`CLAUDE_CODE_ALWAYS_ENABLE_EFFORT`、`CLAUDE_CODE_EXTRA_BODY`、`CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING`、`CLAUDE_CODE_AUTO_MODE_SERVER`、`CLAUDE_CODE_MAX_CONTEXT_TOKENS`、`CLAUDE_CODE_AUTO_COMPACT_WINDOW`、`CLAUDE_CODE_MAX_OUTPUT_TOKENS`、`CLAUDE_CODE_DISABLE_1M_CONTEXT`、`CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT`、`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY`
+- `env` 其他：`CLAUDE_CODE_USE_*`（Bedrock、Vertex 等 7 个协议选择）、`CLOUD_ML_REGION`、`GOOGLE_APPLICATION_CREDENTIALS`、`CLAUDE_CODE_OAUTH_TOKEN`、`CLAUDE_CODE_OAUTH_REFRESH_TOKEN`、`CLAUDE_CODE_OAUTH_SCOPES`、`CLAUDE_CODE_API_KEY_HELPER_TTL_MS`
 
-清单写在脚本顶部的 `PROVIDER_TOP`、`PROVIDER_ENV_PREFIX`、`PROVIDER_ENV`。MCP 配置里的 token 不在此列，按 MCP 条目的选择同步。
+清单写在脚本顶部的 `PROVIDER_TOP`、`PROVIDER_ENV_PREFIX`、`PROVIDER_ENV`。`model` 等模型选择不在此列（`model` 默认不勾）；MCP 配置里的 token 按 MCP 条目的选择同步。
 
 ## 选单
 

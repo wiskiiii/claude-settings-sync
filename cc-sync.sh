@@ -11,21 +11,15 @@ R_SETTINGS="claude-settings.json"
 R_MCP="claude-mcp.json"
 
 # 供应商与凭据：固定不同步（不进选单、不上传、下载时保留本机；上传时从云端清除）。
-# 清单取自 CC Switch 切换供应商时写入 settings.json 的字段（src-tauri/src/live/floor.rs）。
-PROVIDER_TOP='["apiKeyHelper","apiBaseUrl","primaryModel","smallFastModel","apiKey","model","fallbackModel",
-  "modelOverrides","modelPicker","advisorModel","awsAuthRefresh","awsCredentialExport","gcpAuthRefresh"]'
+# 只含端点、协议、区域和凭据；参考 CC Switch 的供应商字段（src-tauri/src/live/floor.rs）。
+PROVIDER_TOP='["apiKeyHelper","apiBaseUrl","apiKey","awsAuthRefresh","awsCredentialExport","gcpAuthRefresh"]'
 PROVIDER_ENV_PREFIX='["ANTHROPIC_","AWS_","VERTEX_REGION_"]'
 PROVIDER_ENV='["CLAUDE_CODE_USE_BEDROCK","CLAUDE_CODE_USE_VERTEX","CLAUDE_CODE_USE_FOUNDRY","CLAUDE_CODE_USE_GATEWAY",
   "CLAUDE_CODE_USE_MANTLE","CLAUDE_CODE_USE_ANTHROPIC_AWS","CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
-  "CLAUDE_CODE_SUBAGENT_MODEL","CLAUDE_CODE_SUBAGENT_MODEL_FORCE","CLOUD_ML_REGION","GOOGLE_APPLICATION_CREDENTIALS",
-  "CLAUDE_CODE_OAUTH_TOKEN","CLAUDE_CODE_OAUTH_REFRESH_TOKEN","CLAUDE_CODE_OAUTH_SCOPES","CLAUDE_CODE_API_KEY_HELPER_TTL_MS",
-  "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS","CLAUDE_CODE_DISABLE_ARTIFACT","ENABLE_TOOL_SEARCH","CLAUDE_CODE_DISABLE_THINKING",
-  "DISABLE_INTERLEAVED_THINKING","CLAUDE_CODE_ALWAYS_ENABLE_EFFORT","CLAUDE_CODE_EXTRA_BODY",
-  "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING","CLAUDE_CODE_AUTO_MODE_SERVER","CLAUDE_CODE_MAX_CONTEXT_TOKENS",
-  "CLAUDE_CODE_AUTO_COMPACT_WINDOW","CLAUDE_CODE_MAX_OUTPUT_TOKENS","CLAUDE_CODE_DISABLE_1M_CONTEXT",
-  "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT","CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"]'
+  "CLOUD_ML_REGION","GOOGLE_APPLICATION_CREDENTIALS","CLAUDE_CODE_OAUTH_TOKEN","CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+  "CLAUDE_CODE_OAUTH_SCOPES","CLAUDE_CODE_API_KEY_HELPER_TTL_MS"]'
 # settings.json 中新条目默认不勾选的顶层键（只是默认值，可在选单里改）
-DEFAULT_OFF='["effortLevel","modelSettings","enabledPlugins","extraKnownMarketplaces","hooks"]'
+DEFAULT_OFF='["model","effortLevel","modelSettings","enabledPlugins","extraKnownMarketplaces","hooks"]'
 # 会执行命令或加载代码的 settings 顶层键：下载时这些条目有变化需输入 yes 确认（MCP 条目一律按此处理）
 RISKY='["hooks","statusLine","otelHeadersHelper","enabledPlugins","extraKnownMarketplaces"]'
 
