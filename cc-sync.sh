@@ -570,13 +570,13 @@ pick() {
       if [ "$i" = "$cur" ]; then printf '\r\033[K  %s %s\n' "$(c '1;33' '>')" "$(c 1 "${opts[$i]}")"
       else printf '\r\033[K    %s\n' "${opts[$i]}"; fi
     done
-    printf '\r\033[K%s\n' "$(c 2 '↑↓ 移动  回车 确认  Esc 退出')"
+    printf '\r\033[K%s\n' "$(c 2 '↑↓ 移动  回车/→ 打开  Esc 退出')"
     [ "$settled" = 1 ] || { settle; settled=1; }
     read_key || KEY=ESC
     case $KEY in
       UP | k) cur=$(((cur + n - 1) % n)) ;;
       DOWN | j) cur=$(((cur + 1) % n)) ;;
-      ENTER) PICK=$cur; break ;;
+      ENTER | RIGHT) PICK=$cur; break ;;
       ESC) PICK=-1; break ;;
     esac
   done

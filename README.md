@@ -8,7 +8,7 @@
 bash <(curl -fsSL -H 'Accept: application/vnd.github.raw' https://api.github.com/repos/wiskiiii/claude-settings-sync/contents/cc-sync.sh)
 ```
 
-运行后用方向键从菜单选择：上传（本机 → WebDAV）、下载（WebDAV → 本机）、选择同步项、WebDAV 设置、退出。
+运行后用方向键从菜单选择（回车或 `→` 打开）：上传（本机 → WebDAV）、下载（WebDAV → 本机）、选择同步项、WebDAV 设置、退出。
 
 首次运行会先要求填写 WebDAV 目录 URL、用户名、密码（不回显），测试连接后保存到 `~/.claude/cc-sync.json`（权限 600）。之后运行不需要任何参数。
 
