@@ -239,7 +239,10 @@ ck_line() {
   if [ "${CK_HDR[$i]}" = 1 ]; then LINE=$(c '1;36' "${CK_KEY[$i]}"); return 0; fi
   if [ "$i" = "$cur" ]; then mark="$(c '1;33' '>') "; fi
   if [ "${CK_ON[$i]}" = 1 ]; then box=$(c 32 '[x]'); fi
-  printf -v LINE '  %s%s %-*s  %s  %s' "$mark" "$box" "$NW" "${CK_KEY[$i]}" "${CK_ST[$i]}" "$(c 2 "${CK_PV[$i]}")"
+  local name=${CK_KEY[$i]}
+  # 名称超过列宽时截断，末尾用 ~ 标记
+  if [ "${#name}" -gt "$NWD" ]; then name="${name:0:$((NWD - 1))}~"; fi
+  printf -v LINE '  %s%s %-*s  %s  %s' "$mark" "$box" "$NWD" "$name" "${CK_ST[$i]}" "$(c 2 "${CK_PV[$i]}")"
 }
 
 # 不是终端时：输入编号切换
@@ -271,7 +274,6 @@ checklist() {
   for ((i = 0; i < n; i++)); do
     if [ "${CK_HDR[$i]}" != 1 ] && [ "${#CK_KEY[$i]}" -gt "$NW" ]; then NW=${#CK_KEY[$i]}; fi
   done
-  [ "$NW" -le 36 ] || NW=36
   if [ "$TTY" != 1 ]; then ck_plain "$title"; return; fi
 
   printf '\033[?1049h\033[?25l\033[?7l'; IN_TUI=1
@@ -279,6 +281,10 @@ checklist() {
     read -r rows cols < <(stty size </dev/tty 2>/dev/null || echo "24 80")
     [ "${rows:-0}" -gt 0 ] 2>/dev/null || rows=24
     h=$((rows - 3)); [ "$h" -ge 3 ] || h=3
+    # 名称列宽：取最长名称，但给状态和预览至少留 30 列
+    NWD=$NW
+    if [ "${cols:-0}" -gt 0 ] 2>/dev/null && [ "$NWD" -gt $((cols - 30)) ]; then NWD=$((cols - 30)); fi
+    [ "$NWD" -ge 8 ] || NWD=8
     vis=$cur
     if [ "$cur" -gt 0 ] && [ "${CK_HDR[$((cur - 1))]}" = 1 ]; then vis=$((cur - 1)); fi
     [ "$vis" -ge "$top" ] || top=$vis
