@@ -28,9 +28,13 @@ for c in curl jq diff; do command -v "$c" >/dev/null || { echo "缺少 $c"; exit
 
 if [ -t 1 ]; then TTY=1; else TTY=0; fi
 IN_TUI=0
-tui_leave() { if [ "$IN_TUI" = 1 ]; then printf '\033[?7h\033[?25h\033[?1049l'; IN_TUI=0; fi; }
+tui_leave() { if [ "$IN_TUI" = 1 ]; then printf '\033[?7h\033[?25h\033[?1049l'; IN_TUI=0; restore_tty; fi; }
 W=$(mktemp -d)
-trap 'tui_leave; if [ "$TTY" = 1 ]; then printf "\033[?25h"; fi; rm -rf "$W"' EXIT
+# 菜单和选单显示期间关闭终端回显和行缓冲（逐键读取，快速按键时不显示按键序列），退出时恢复
+STTY0=$(stty -g </dev/tty 2>/dev/null || true)
+noecho() { stty -echo -icanon min 1 time 0 </dev/tty 2>/dev/null || true; }
+restore_tty() { if [ -n "$STTY0" ]; then stty "$STTY0" </dev/tty 2>/dev/null || true; fi; }
+trap 'tui_leave; restore_tty; if [ "$TTY" = 1 ]; then printf "\033[?25h"; fi; rm -rf "$W"' EXIT
 trap 'exit 130' INT TERM
 
 # ─── 输出与交互 ───────────────────────────────────────────────
@@ -40,7 +44,70 @@ say() { printf '%s\n' "$*"; }
 die() { tui_leave; say "$(c 31 "$*")"; exit 1; }
 banner() { if [ "$TTY" = 1 ]; then printf '\033[1;7;33m %s \033[0m\n' "$1"; else say "==== $1 ===="; fi; }
 section() { echo; say "$(c 1 "── $1 ──")"; }
-ask() { local a; read -rp "$1 " a </dev/tty; [ "$a" = y ] || [ "$a" = Y ]; }
+# 清掉终端里积压的按键（网络延迟时用户以为没按到而多按的回车等），
+# 并在 0.25 秒保护期后再清一次，避免误传给新出现的菜单或提示
+flush_input() {
+  local st
+  st=$(stty -g </dev/tty 2>/dev/null) || return 0
+  stty -icanon -echo min 0 time 0 </dev/tty 2>/dev/null || true
+  cat </dev/tty >/dev/null 2>&1 || true
+  stty "$st" </dev/tty 2>/dev/null || true
+}
+settle() { flush_input; sleep 0.25 2>/dev/null || sleep 1; flush_input; }
+
+# input <变量名> <提示> [s]：先显示提示、清掉积压按键，再读一行；第三个参数为 s 时不回显
+input() {
+  local __v=''
+  printf '%s' "$2"
+  settle
+  if [ "${3:-}" = s ]; then IFS= read -rs __v </dev/tty || true; echo
+  else read -r __v </dev/tty || true; fi
+  printf -v "$1" '%s' "$__v"
+}
+
+ask() { local a; input a "$1 "; [ "$a" = y ] || [ "$a" = Y ]; }
+
+# tty_read <字节数> <超时>：用 dd 直接读终端，结果存入 TTY_IN；超时单位 0.1 秒，0 表示一直等。
+# 不用 bash 的 read -n：bash 3.2 下它会让 Esc 序列的后续字节滞留，导致方向键和 Esc 分不清。
+tty_read() {
+  if [ "$2" = 0 ]; then stty -icanon -echo min 1 time 0 </dev/tty 2>/dev/null || true
+  else stty -icanon -echo min 0 time "$2" </dev/tty 2>/dev/null || true; fi
+  TTY_IN=$(dd bs="$1" count=1 2>/dev/null </dev/tty; echo x)
+  TTY_IN=${TTY_IN%x}
+}
+
+# read_key [超时]：读一个按键存入 KEY（UP DOWN LEFT RIGHT ESC ENTER 或字符本身）；超时或读不到返回 1。
+# Esc 之后 0.1 秒内有后续字节的是方向键等序列，没有的是单独按下的 Esc。
+read_key() {
+  local t
+  tty_read 1 "${1:-0}"
+  [ -n "$TTY_IN" ] || return 1
+  case $TTY_IN in
+    $'\033')
+      # 逐字节读完转义序列（CSI 的参数是数字和分号，遇到其他字符即结束），不多读后面的按键
+      tty_read 1 1; t=$TTY_IN
+      case $t in
+        '[' | O)
+          while tty_read 1 1 && [ -n "$TTY_IN" ]; do
+            t+=$TTY_IN
+            case $TTY_IN in [0-9\;]) ;; *) break ;; esac
+          done ;;
+      esac
+      case $t in
+        '[A' | OA) KEY=UP ;;
+        '[B' | OB) KEY=DOWN ;;
+        '[C' | OC) KEY=RIGHT ;;
+        '[D' | OD) KEY=LEFT ;;
+        '') KEY=ESC ;;
+        *) KEY=OTHER ;;
+      esac ;;
+    $'\n' | $'\r') KEY=ENTER ;;
+    *) KEY=$TTY_IN ;;
+  esac
+}
+
+# 文本输入时只按了 Esc（再回车）视为返回
+is_esc() { [ "$1" = $'\033' ]; }
 colorize() {
   if [ "$TTY" = 1 ]; then
     sed -e $'s/^-.*/\033[31m&\033[0m/' -e $'s/^+.*/\033[32m&\033[0m/' -e $'s/^@@.*/\033[36m&\033[0m/'
@@ -255,9 +322,9 @@ ck_plain() {
       if [ "${CK_ON[$i]}" = 1 ]; then x=x; else x=' '; fi
       printf '%4d) [%s] %-*s  %s\n' "$i" "$x" "$NW" "${CK_KEY[$i]}" "${CK_ST[$i]}"
     done
-    read -rp "输入编号切换（空格分隔），直接回车保存，q 取消：" a </dev/tty
+    input a "输入编号切换（空格分隔），直接回车保存，Esc 回车返回："
     [ -n "$a" ] || return 0
-    [ "$a" != q ] || return 1
+    ! is_esc "$a" || return 1
     for x in $a; do
       case $x in '' | *[!0-9]*) continue ;; esac
       if [ "$x" -lt "${#CK_KEY[@]}" ] && [ "${CK_HDR[$x]}" != 1 ]; then ck_flip "$x"; fi
@@ -265,7 +332,7 @@ ck_plain() {
   done
 }
 
-# checklist <标题>：回车返回 0（保存），q 返回 1（取消）
+# checklist <标题>：回车返回 0（保存），←/Esc 返回 1（返回上一级，不保存）
 checklist() {
   local title=$1 n=${#CK_KEY[@]} cur=0 top=0 i key rest rows cols h vis out LINE
   while [ "$cur" -lt "$n" ] && [ "${CK_HDR[$cur]}" = 1 ]; do cur=$((cur + 1)); done
@@ -276,33 +343,38 @@ checklist() {
   done
   if [ "$TTY" != 1 ]; then ck_plain "$title"; return; fi
 
-  printf '\033[?1049h\033[?25l\033[?7l'; IN_TUI=1
+  printf '\033[?1049h\033[?25l\033[?7l'; IN_TUI=1; noecho
+  # 等待按键时每 0.2 秒检查一次终端尺寸，变化后立即重画
+  local size last='' redraw=1 settled=0
   while :; do
-    read -r rows cols < <(stty size </dev/tty 2>/dev/null || echo "24 80")
-    [ "${rows:-0}" -gt 0 ] 2>/dev/null || rows=24
-    h=$((rows - 3)); [ "$h" -ge 3 ] || h=3
-    # 名称列宽：取最长名称，但给状态和预览至少留 30 列
-    NWD=$NW
-    if [ "${cols:-0}" -gt 0 ] 2>/dev/null && [ "$NWD" -gt $((cols - 30)) ]; then NWD=$((cols - 30)); fi
-    [ "$NWD" -ge 8 ] || NWD=8
-    vis=$cur
-    if [ "$cur" -gt 0 ] && [ "${CK_HDR[$((cur - 1))]}" = 1 ]; then vis=$((cur - 1)); fi
-    [ "$vis" -ge "$top" ] || top=$vis
-    [ "$cur" -lt $((top + h)) ] || top=$((cur - h + 1))
-    out=$'\033[H\033[2J'"$(c 1 "$title")"$'\n'"$(c 2 '↑↓ 移动  空格 切换  a 本组全选/全不选  回车 保存  q 取消')"$'\n'
-    for ((i = top; i < n && i < top + h; i++)); do ck_line "$i"; out+=$'\n'"$LINE"; done
-    printf '%s' "$out"
-    IFS= read -rsn1 key </dev/tty || key=q
-    case $key in
-      $'\033')
-        IFS= read -rsn2 rest </dev/tty || rest=''
-        case $rest in '[A' | OA) ck_move -1 ;; '[B' | OB) ck_move 1 ;; esac ;;
-      k) ck_move -1 ;;
-      j) ck_move 1 ;;
+    size=$(stty size </dev/tty 2>/dev/null || echo "24 80")
+    if [ "$redraw" = 1 ] || [ "$size" != "$last" ]; then
+      last=$size; redraw=0
+      read -r rows cols <<<"$size"
+      [ "${rows:-0}" -gt 0 ] 2>/dev/null || rows=24
+      h=$((rows - 3)); [ "$h" -ge 3 ] || h=3
+      # 名称列宽：取最长名称，但给状态和预览至少留 30 列
+      NWD=$NW
+      if [ "${cols:-0}" -gt 0 ] 2>/dev/null && [ "$NWD" -gt $((cols - 30)) ]; then NWD=$((cols - 30)); fi
+      [ "$NWD" -ge 8 ] || NWD=8
+      vis=$cur
+      if [ "$cur" -gt 0 ] && [ "${CK_HDR[$((cur - 1))]}" = 1 ]; then vis=$((cur - 1)); fi
+      [ "$vis" -ge "$top" ] || top=$vis
+      [ "$cur" -lt $((top + h)) ] || top=$((cur - h + 1))
+      out=$'\033[H\033[2J'"$(c 1 "$title")"$'\n'"$(c 2 '↑↓ 移动  空格 切换  a 本组全选/全不选  回车 保存  ←/Esc 返回')"$'\n'
+      for ((i = top; i < n && i < top + h; i++)); do ck_line "$i"; out+=$'\n'"$LINE"; done
+      printf '%s' "$out"
+      [ "$settled" = 1 ] || { settle; settled=1; }
+    fi
+    read_key 2 || continue
+    redraw=1
+    case $KEY in
+      UP | k) ck_move -1 ;;
+      DOWN | j) ck_move 1 ;;
       ' ') ck_flip "$cur" ;;
       a | A) ck_flip_sec ;;
-      '') tui_leave; return 0 ;;
-      q | Q) tui_leave; return 1 ;;
+      ENTER) tui_leave; return 0 ;;
+      LEFT | ESC) tui_leave; return 1 ;;
     esac
   done
 }
@@ -346,7 +418,7 @@ sync_up() {
   prepare_part "$1"
   section "$LABEL"
   jqp '[$l | keys_unsorted[] | select($st[.] == null)] as $ks | rows($l; $r; $ks)' >"$W/new.tsv"
-  ask_new "本机 → 云端" || { say "已跳过"; return 0; }
+  ask_new "本机 → 云端" || { ABORT=1; say "已返回主菜单"; return 0; }
 
   miss=$(jqp '[$st | to_entries[] | select(.value == "on" and (.key as $k | any($seen[]; . == $k)) and $r[.key] != null and $l[.key] == null) | .key] | join(" ")')
   if [ -n "$miss" ] && ask "这些同步项本机已没有：$miss
@@ -371,7 +443,7 @@ sync_down() {
   prepare_part "$1"
   section "$LABEL"
   jqp '[$r | keys_unsorted[] | select($st[.] == null)] as $ks | rows($l; $r; $ks)' >"$W/new.tsv"
-  ask_new "云端 → 本机" || { say "已跳过"; return 0; }
+  ask_new "云端 → 本机" || { ABORT=1; say "已返回主菜单"; return 0; }
 
   miss=$(jqp '[$st | to_entries[] | select(.value == "on" and (.key as $k | any($seen[]; . == $k)) and $l[.key] != null and $r[.key] == null) | .key] | join(" ")')
   if [ -n "$miss" ] && ask "这些同步项云端已没有：$miss
@@ -390,7 +462,7 @@ sync_down() {
 
   if [ -n "$risky" ]; then
     say "$(c '1;31' "⚠ 以下条目会执行命令或加载代码，请逐项核对上面的 diff：$risky")"
-    read -rp "确认无误请输入 yes 写入本机：" a </dev/tty
+    input a "确认无误请输入 yes 写入本机："
     [ "$a" = yes ] || { say "已取消"; return 0; }
   else
     ask "确认下载，覆盖本机 ${LABEL}？[y/N]" || { say "已取消"; return 0; }
@@ -435,7 +507,7 @@ select_items() {
   done
   [ "$(ck_count)" -gt 0 ] || { say "本机和云端都没有可同步的条目"; return 0; }
   if checklist "选择同步项：勾选的条目在本机参与上传和下载"; then ck_save; say "$(c 32 "已保存到 $CONF")"
-  else say "未保存"; fi
+  else say "未保存，已返回主菜单"; fi
 }
 
 # ─── WebDAV 设置 ──────────────────────────────────────────────
@@ -445,9 +517,14 @@ setup() {
   section "WebDAV 设置"
   say "保存到 ${CONF}（权限 600）"
   load_creds
-  read -rp "WebDAV 目录 URL${URL:+ [$URL]}: " u </dev/tty; u=${u:-$URL}
-  read -rp "用户名${USER_NAME:+ [$USER_NAME]}: " n </dev/tty; n=${n:-$USER_NAME}
-  read -rsp "密码${PASS:+（直接回车保持不变）}: " p </dev/tty; echo; p=${p:-$PASS}
+  say "$(c 2 '直接回车保留 [ ] 中的当前值；按 Esc 再回车返回主菜单')"
+  input u "WebDAV 目录 URL${URL:+ [$URL]}: "
+  ! is_esc "$u" || { say "已返回主菜单"; return 0; }
+  u=${u:-$URL}
+  input n "用户名${USER_NAME:+ [$USER_NAME]}: "
+  ! is_esc "$n" || { say "已返回主菜单"; return 0; }
+  n=${n:-$USER_NAME}
+  input p "密码${PASS:+（直接回车保持不变）}: " s; p=${p:-$PASS}
   if [ -z "$u" ] || [ -z "$n" ] || [ -z "$p" ]; then say "URL、用户名、密码都不能为空，未保存"; return 0; fi
 
   URL=$u USER_NAME=$n PASS=$p DIR_URL="${u%/}/"
@@ -472,20 +549,20 @@ setup() {
 
 # ─── 主菜单 ───────────────────────────────────────────────────
 
-# pick <选项...>：方向键选择，回车确认，q 退出；结果为选中项序号（从 0 起，q 为 -1），存入 PICK
+# pick <选项...>：方向键选择，回车确认，Esc 退出；结果为选中项序号（从 0 起，Esc 为 -1），存入 PICK
 pick() {
-  local n=$# cur=${PICK:-0} i key rest opts=("$@") first=1
+  local n=$# cur=${PICK:-0} i key rest opts=("$@") first=1 settled=0
   [ "$cur" -ge 0 ] && [ "$cur" -lt "$n" ] || cur=0
   if [ "$TTY" != 1 ]; then
     for ((i = 0; i < n; i++)); do printf '  %d) %s\n' $((i + 1)) "${opts[$i]}"; done
-    read -rp "输入序号，q 退出：" key </dev/tty || key=q
+    input key "输入序号，Esc 回车退出："
     case $key in
       [1-9]) [ "$key" -le "$n" ] && PICK=$((key - 1)) || PICK=-1 ;;
       *) PICK=-1 ;;
     esac
     return 0
   fi
-  printf '\033[?25l'
+  printf '\033[?25l'; noecho
   while :; do
     [ "$first" = 1 ] || printf '\033[%dA' "$((n + 1))"
     first=0
@@ -493,22 +570,17 @@ pick() {
       if [ "$i" = "$cur" ]; then printf '\r\033[K  %s %s\n' "$(c '1;33' '>')" "$(c 1 "${opts[$i]}")"
       else printf '\r\033[K    %s\n' "${opts[$i]}"; fi
     done
-    printf '\r\033[K%s\n' "$(c 2 '↑↓ 移动  回车 确认  q 退出')"
-    IFS= read -rsn1 key </dev/tty || key=q
-    case $key in
-      $'\033')
-        IFS= read -rsn2 rest </dev/tty || rest=''
-        case $rest in
-          '[A' | OA) cur=$(((cur + n - 1) % n)) ;;
-          '[B' | OB) cur=$(((cur + 1) % n)) ;;
-        esac ;;
-      k) cur=$(((cur + n - 1) % n)) ;;
-      j) cur=$(((cur + 1) % n)) ;;
-      '') PICK=$cur; break ;;
-      q | Q) PICK=-1; break ;;
+    printf '\r\033[K%s\n' "$(c 2 '↑↓ 移动  回车 确认  Esc 退出')"
+    [ "$settled" = 1 ] || { settle; settled=1; }
+    read_key || KEY=ESC
+    case $KEY in
+      UP | k) cur=$(((cur + n - 1) % n)) ;;
+      DOWN | j) cur=$(((cur + 1) % n)) ;;
+      ENTER) PICK=$cur; break ;;
+      ESC) PICK=-1; break ;;
     esac
   done
-  printf '\033[?25h'
+  restore_tty; printf '\033[?25h'
 }
 
 main() {
@@ -525,8 +597,14 @@ main() {
       0 | 1 | 2) [ -n "$URL" ] || { say "请先配置 WebDAV"; PICK=3; continue; } ;;
     esac
     case $PICK in
-      0) banner "上传：本机 → WebDAV"; sync_up settings; sync_up mcp; return 0 ;;
-      1) banner "下载：WebDAV → 本机"; sync_down settings; sync_down mcp; return 0 ;;
+      0)
+        ABORT=0; banner "上传：本机 → WebDAV"
+        sync_up settings; [ "$ABORT" = 1 ] || sync_up mcp
+        [ "$ABORT" = 1 ] || return 0 ;;
+      1)
+        ABORT=0; banner "下载：WebDAV → 本机"
+        sync_down settings; [ "$ABORT" = 1 ] || sync_down mcp
+        [ "$ABORT" = 1 ] || return 0 ;;
       2) select_items ;;
       3) setup ;;
       *) return 0 ;;
